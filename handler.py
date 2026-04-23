@@ -1,6 +1,7 @@
 from __future__ import annotations
 from typing import Any, Dict, Literal, Optional, TypedDict
 from urllib.parse import urlencode
+import httpx
 
 
 # TODO: use dotenv to load these from environment variables in production. 
@@ -52,23 +53,40 @@ def build_google_oauth_url() -> str:
 	}
 	return f"{base_url}?{urlencode(params)}"
 
-
 def exchange_code_for_tokens(code: str) -> Optional[TokenPayload]:
-	"""Exchange OAuth authorization code for access/refresh tokens.
+	"""Exchange OAuth authorization code for access/refresh tokens."""
 
-	Returns token dict on success, or None when exchange fails.
-	"""
-	# TODO: Replace mock behavior with real POST request to Google's token endpoint.
-	# Endpoint: https://oauth2.googleapis.com/token
-	if not code or code == "invalid":
+	if not code:
 		return None
 
-	return {
-		"access_token": f"mock_access_token_for_{code}",
-		"refresh_token": f"mock_refresh_token_for_{code}",
-		"token_type": "Bearer",
-		"expires_in": 3600,
+	token_url = "https://oauth2.googleapis.com/token"
+
+	data = {
+		"code": code,
+		"client_id": GOOGLE_OAUTH_CLIENT_ID,
+		# TODO: move to env
+		"client_secret": "your-google-client-secret",
+		"redirect_uri": GOOGLE_OAUTH_REDIRECT_URI,
+		"grant_type": "authorization_code",
 	}
+
+	try:
+		with httpx.Client(timeout=15) as client:
+			response = client.post(token_url, data=data)
+			response.raise_for_status()
+			return response.json()
+
+	except httpx.HTTPStatusError as exc:
+		try:
+			err = exc.response.json()
+			print("Token exchange error:", err)
+		except Exception:
+			pass
+		return None
+
+	except httpx.RequestError as exc:
+		print("Network error during token exchange:", str(exc))
+		return None
 
 
 def save_tokens(user_id: Any, tokens: Dict[str, Any]) -> None:
